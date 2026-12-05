@@ -33,6 +33,7 @@ permissions:
 
 env:
   PYTHONUNBUFFERED: "1"
+  TZ: Asia/Shanghai   # 关键：让 datetime.now() / sqlite localtime 走北京时间
 
 jobs:
   run:
@@ -139,18 +140,25 @@ jobs:
             git push origin HEAD:main || echo "::warning::回写失败（可能是分支保护）"
           fi
 
-      # ---------- ⑤ 三个通知点 ----------
       - name: 生成今日汇总
         if: always()
         id: summary
         run: |
           python - <<'PY' > /tmp/summary.md
-          import sqlite3, datetime
+          import sqlite3
+          from datetime import datetime, timedelta, timezone
+          try:
+              from zoneinfo import ZoneInfo
+              BJ = datetime.now(ZoneInfo("Asia/Shanghai"))
+          except Exception:
+              BJ = datetime.now(timezone.utc) + timedelta(hours=8)
+
           c = sqlite3.connect("data/jobs.db")
           total = c.execute("select count(*) from jobs").fetchone()[0]
           sent = c.execute("select count(*) from applications where status='sent'").fetchone()[0]
           today = c.execute(
-              "select count(*) from applications where status='sent' and date(created_at)=date('now','localtime')"
+              "select count(*) from applications where status='sent' and substr(created_at,1,10)=?",
+              (BJ.strftime("%Y-%m-%d"),),
           ).fetchone()[0]
           rows = c.execute(
               "select job_id from applications where status='sent' order by id desc limit 10"
@@ -160,6 +168,7 @@ jobs:
               r = c.execute("select title, company, score from jobs where job_id=?", (jid,)).fetchone()
               if r:
                   names.append(f"- {r[1]}｜{r[0]}｜{r[2]:.1f} 分")
+
           print(f"**岗位库** {total} 条")
           print(f"**累计投递** {sent} 份 ｜ **今日** {today} 份")
           print()
@@ -167,9 +176,10 @@ jobs:
               print("### 最近投递")
               print("\n".join(names[:5]))
           print()
-          print(f"_时间：{datetime.datetime.now():%Y-%m-%d %H:%M}_")
+          print(f"_时间（北京时间）：{BJ:%Y-%m-%d %H:%M}_")
           PY
           cat /tmp/summary.md
+
 
       - name: 🔴 通知：登录态过期
         if: always() && (steps.health.outputs.cookie_expired == 'true' || steps.apply.outputs.cookie_expired_midrun == 'true')
