@@ -1,10 +1,8 @@
+# Python
 .venv/
 .pkgs/
 __pycache__/
 *.pyc
-data/
-config.json
-resume.md
 
 # 登录态（只走 GitHub Secret，绝不能进仓库）
 data/browser-profile/
@@ -16,7 +14,7 @@ resume.md
 resume.md.hidden
 data/resume_pdf.txt
 
-# 日志/截图/调试产物
+# 日志 / 截图 / 调试产物
 *.log
 data/shots/
 data/apply-fail/
@@ -31,7 +29,5 @@ data/岗位池-*.xlsx
 data/投递分布统计-*.xlsx
 项目概览.html
 
-# Python
-__pycache__/
-*.pyc
-.venv/
+# 说明：data/jobs.db 必须入库（Actions 每次跑完要把投递记录提交回来），
+# 因此这里**不能**忽略整个 data/ 目录，也不能忽略 config.json。

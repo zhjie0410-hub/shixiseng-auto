@@ -130,9 +130,14 @@ jobs:
         run: |
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/jobs.db
-          git diff --cached --quiet || git commit -m "chore: 更新岗位库与投递记录 [skip ci]"
-          git push || true
+          git add -f data/jobs.db
+          if git diff --cached --quiet; then
+            echo "岗位库无变化，跳过提交"
+          else
+            git commit -m "chore: 更新岗位库与投递记录 [skip ci]"
+            git pull --rebase --autostash origin main || true
+            git push origin HEAD:main || echo "::warning::回写失败（可能是分支保护）"
+          fi
 
       # ---------- ⑤ 三个通知点 ----------
       - name: 生成今日汇总
