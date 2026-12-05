@@ -170,6 +170,10 @@ jobs:
         if: always() && (steps.health.outputs.cookie_expired == 'true' || steps.apply.outputs.cookie_expired_midrun == 'true')
         env:
           PUSHPLUS_TOKEN: ${{ secrets.PUSHPLUS_TOKEN }}
+          WECOM_WEBHOOK: ${{ secrets.WECOM_WEBHOOK }}
+          WXPUSHER_APP_TOKEN: ${{ secrets.WXPUSHER_APP_TOKEN }}
+          WXPUSHER_UID: ${{ secrets.WXPUSHER_UID }}
+          SERVERCHAN_KEY: ${{ secrets.SERVERCHAN_KEY }}
         run: |
           cat > /tmp/msg-cookie.md <<'EOF'
           **本次投递已跳过**，请更新登录态。
@@ -193,6 +197,10 @@ jobs:
         if: always() && steps.apply.outputs.captcha == 'true'
         env:
           PUSHPLUS_TOKEN: ${{ secrets.PUSHPLUS_TOKEN }}
+          WECOM_WEBHOOK: ${{ secrets.WECOM_WEBHOOK }}
+          WXPUSHER_APP_TOKEN: ${{ secrets.WXPUSHER_APP_TOKEN }}
+          WXPUSHER_UID: ${{ secrets.WXPUSHER_UID }}
+          SERVERCHAN_KEY: ${{ secrets.SERVERCHAN_KEY }}
         run: |
           cat > /tmp/msg-captcha.md <<'EOF'
           云端 IP 可能被风控（触发验证码），本次投递已中断。
@@ -208,6 +216,10 @@ jobs:
         if: always() && steps.health.outputs.cookie_expired != 'true' && steps.apply.outputs.captcha != 'true'
         env:
           PUSHPLUS_TOKEN: ${{ secrets.PUSHPLUS_TOKEN }}
+          WECOM_WEBHOOK: ${{ secrets.WECOM_WEBHOOK }}
+          WXPUSHER_APP_TOKEN: ${{ secrets.WXPUSHER_APP_TOKEN }}
+          WXPUSHER_UID: ${{ secrets.WXPUSHER_UID }}
+          SERVERCHAN_KEY: ${{ secrets.SERVERCHAN_KEY }}
         run: |
           python tools/notify.py --title "✅ 实习僧投递完成" --content-file /tmp/summary.md
 
