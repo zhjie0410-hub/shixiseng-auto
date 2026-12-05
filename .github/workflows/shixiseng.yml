@@ -1,0 +1,115 @@
+name: 实习僧自动投递
+
+on:
+  schedule:
+    # 北京时间 09:00 / 11:30 / 15:30 / 18:00（UTC = 北京 - 8h）
+    - cron: "0 1 * * *"
+    - cron: "30 3 * * *"
+    - cron: "30 7 * * *"
+    - cron: "0 10 * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "运行模式：full=采集+投递 / collect=只采集 / dryrun=只预检不投"
+        required: false
+        default: "full"
+        type: choice
+        options: [full, collect, dryrun]
+      limit:
+        description: "本次最多投几份（留空用配置 apply.max_per_run）"
+        required: false
+        default: ""
+      pages:
+        description: "每个关键词抓几页"
+        required: false
+        default: "2"
+
+concurrency:
+  group: shixiseng
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 安装依赖
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          python -m playwright install --with-deps chromium
+
+      - name: 采集岗位（8 个关键词 × 28 家大厂）
+        env:
+          SHIXISENG_RESUME: ${{ secrets.SHIXISENG_RESUME }}
+        run: |
+          python -m shixiseng --db data/jobs.db collect \
+            --pages "${{ inputs.pages || '2' }}" --publish-time 7
+
+      - name: 重新打分
+        env:
+          SHIXISENG_RESUME: ${{ secrets.SHIXISENG_RESUME }}
+        run: python -m shixiseng --db data/jobs.db rescore
+
+      - name: 生成岗位池报表
+        env:
+          SHIXISENG_RESUME: ${{ secrets.SHIXISENG_RESUME }}
+        run: python -m shixiseng --db data/jobs.db report || true
+
+      - name: 投递预检（dry-run）
+        if: inputs.mode == 'dryrun' || inputs.mode == 'full' || inputs.mode == ''
+        env:
+          SHIXISENG_STATE: ${{ secrets.SHIXISENG_STATE }}
+          SHIXISENG_RESUME: ${{ secrets.SHIXISENG_RESUME }}
+        run: |
+          python -m shixiseng --db data/jobs.db apply \
+            --dry-run --publish-days 7 --limit 5
+
+      - name: 正式投递
+        if: inputs.mode == 'full' || inputs.mode == ''
+        env:
+          SHIXISENG_STATE: ${{ secrets.SHIXISENG_STATE }}
+          SHIXISENG_RESUME: ${{ secrets.SHIXISENG_RESUME }}
+        run: |
+          LIMIT="${{ inputs.limit }}"
+          if [ -z "$LIMIT" ]; then
+            python -m shixiseng --db data/jobs.db apply --confirm --yes --publish-days 7
+          else
+            python -m shixiseng --db data/jobs.db apply --confirm --yes --publish-days 7 --limit "$LIMIT"
+          fi
+
+      - name: 回写投递记录与岗位库
+        if: always()
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/jobs.db
+          git diff --cached --quiet || git commit -m "chore: 更新岗位库与投递记录 [skip ci]"
+          git push || true
+
+      - name: 汇总
+        if: always()
+        run: |
+          echo "### 运行结果" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          python - <<'PY' >> "$GITHUB_STEP_SUMMARY" 2>&1 || true
+          import sqlite3
+          c = sqlite3.connect("data/jobs.db")
+          jobs = c.execute("select count(*) from jobs").fetchone()[0]
+          sent = c.execute("select count(*) from applications where status='sent'").fetchone()[0]
+          today = c.execute("select count(*) from applications where status='sent' and date(created_at)=date('now')").fetchone()[0] if True else 0
+          print(f"岗位库 {jobs} 条 / 累计成功投递 {sent} 份 / 今日 {today} 份")
+          PY
+          echo '```' >> "$GITHUB_STEP_SUMMARY"

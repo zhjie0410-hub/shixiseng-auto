@@ -1,0 +1,9 @@
+# 采集（collect）只用标准库，不需要任何第三方包。
+# 下面这些只有"投递/登录"功能才需要。
+
+# 浏览器自动化（apply / login 必需）
+playwright>=1.40
+
+# 可选：让简历支持 .docx / .pdf。不装就只用 .md / .txt。
+python-docx>=1.1
+pypdf>=4.0

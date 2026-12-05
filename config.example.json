@@ -1,0 +1,138 @@
+{
+  "resume": {
+    "path": "resume.md",
+    "extra_text": ""
+  },
+  "profile": {
+    "degree": "本科",
+    "graduate_year": "2026",
+    "days_per_week": 5,
+    "months": 3,
+    "city": ""
+  },
+  "search": {
+    "keywords": ["数据分析"],
+    "city": "全国",
+    "pages": 3,
+    "type": "intern",
+    "degree": "",
+    "months": "",
+    "days": "",
+    "salary": "-0",
+    "official": "",
+    "publish_time": "",
+    "sort_type": ""
+  },
+  "match": {
+    "target_titles": ["数据分析", "数据运营", "商业分析", "业务分析", "数据科学"],
+    "skills": {
+      "sql": 5,
+      "python": 5,
+      "excel": 3,
+      "pandas": 3,
+      "numpy": 2,
+      "tableau": 3,
+      "power bi": 3,
+      "finebi": 2,
+      "帆软": 2,
+      "hive": 3,
+      "spark": 3,
+      "clickhouse": 2,
+      "ab测试": 3,
+      "用户画像": 3,
+      "数据看板": 3,
+      "可视化": 2,
+      "统计": 2,
+      "回归": 2,
+      "机器学习": 2,
+      "数据清洗": 2,
+      "指标体系": 3,
+      "r语言": 2,
+      "spss": 2
+    },
+    "must_have": [],
+    "direction_words": [
+      "数据分析", "商业分析", "经营分析", "数据运营", "数据科学",
+      "数据挖掘", "策略分析", "数据产品", "用户增长", "统计", "分析"
+    ],
+    "direction_exceptions": ["数据产品", "数据运营"],
+    "exclude_roles": [
+      "数据标注", "数据采集", "采集", "标注", "审核", "录入", "销售", "商务", "bd",
+      "跟单", "市场", "渠道", "拓展", "招商", "售前", "后端", "sre", "运维", "前端",
+      "测试", "客户端", "嵌入式", "架构", "网络", "内核", "需求分析工程师",
+      "研发实习生", "运营", "新媒体", "内容", "编辑", "文案", "主播", "客服",
+      "etl", "数据仓库", "数仓", "数据开发", "数开", "量化开发", "量化",
+      "因子策略", "量化策略", "策略研究", "产品", "医学"
+    ],
+    "dirty_keywords": {
+      "纯取数": 12, "写sql取数": 12, "取数": 8, "搬运": 10,
+      "数据标注": 12, "重复性": 8
+    },
+    "big_company_names": [
+      "字节跳动", "字节", "腾讯", "阿里巴巴", "阿里", "美团", "拼多多", "京东",
+      "百度", "网易", "快手", "滴滴", "小红书", "蚂蚁集团", "华为", "小米",
+      "bilibili", "哔哩哔哩", "携程", "顺丰", "中国平安", "蚂蚁", "shopee", "希捷"
+    ],
+    "big_company_bonus": 6,
+    "salary_bonus_step": 50,
+    "salary_bonus_pts": 5,
+    "wrong_direction_keywords": [
+      "c++", "golang", "rust", "java", "嵌入式", "存储系统", "rdma",
+      "分布式系统", "网络协议", "系统编程", "后端开发", "网关",
+      "内核", "编译", "性能调优", "go语言", "gpu驱动", "驱动开发",
+      "固件", "操作系统", "linux内核", "socket编程", "多线程"
+    ],
+    "wrong_direction_penalty": 5,
+    "wrong_direction_max_penalty": 15,
+    "exclude_keywords": ["销售", "地推", "电话客服", "中介", "招生", "兼职代理", "医药代表"],
+    "exclude_in_description": [
+      "岗前培训", "培训费", "学费", "押金", "保证金", "内推费", "付费内推",
+      "包就业", "保offer", "包过", "包分配", "先学后付",
+      "电话销售", "地推销售", "销售岗位", "招销售", "客户资源", "话术",
+      "提成", "底薪", "成单", "开单", "拉新返佣", "招商加盟"
+    ],
+    "red_flags": {
+      "外包/驻场": ["外包", "驻场", "外派", "劳务派遣", "人力派遣"],
+      "作息": ["大小周", "单休", "996", "两班倒", "倒班", "上六休一", "月休4天"],
+      "中介": ["人力资源服务", "猎头", "劳务"]
+    },
+    "red_flag_penalty": 6,
+    "red_flag_downgrade": true,
+    "red_flag_industries": ["人力资源", "劳务派遣", "中介服务"],
+    "red_flag_companies": ["万宝盛华", "外服", "FESCO", "任仕达", "科锐国际", "人瑞人才", "中智"],
+    "cities": [],
+    "min_score": 55,
+    "min_day_salary": 0,
+    "salary_compare": "min",
+    "salary_tolerance": 10,
+    "salary_unknown": "watch",
+    "max_work_days_per_week": 5,
+    "max_months": 6,
+    "allow_unknown": true,
+    "weight_relevance": 0.45,
+    "weight_fit": 0.55
+  },
+  "apply": {
+    "enabled": false,
+    "mode": "confirm",
+    "max_per_run": 6,
+    "max_per_day": 12,
+    "min_delay_sec": 15,
+    "max_delay_sec": 40,
+    "message": "您好，我是{graduate_year}届{degree}，专业方向与{title}高度相关，熟练使用 SQL 与 Python 做数据清洗和分析，做过完整的数据看板项目。每周可到岗{days_per_week}天，可连续实习{months}个月，期待有机会进一步沟通，谢谢！",
+    "resume_name": "",
+    "risk_keywords": ["验证码", "操作过于频繁", "账号异常", "网络环境存在风险", "请完成安全验证"]
+  },
+  "browser": {
+    "headless": false,
+    "channel": "",
+    "profile_dir": "data/browser-profile",
+    "slow_mo_ms": 80,
+    "timeout_ms": 30000,
+    "locale": "zh-CN"
+  },
+  "output": {
+    "dir": "data",
+    "sqlite": "data/jobs.db"
+  }
+}

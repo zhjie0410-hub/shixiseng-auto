@@ -1,0 +1,37 @@
+.venv/
+.pkgs/
+__pycache__/
+*.pyc
+data/
+config.json
+resume.md
+
+# 登录态（只走 GitHub Secret，绝不能进仓库）
+data/browser-profile/
+data/state_env.json
+*state_env*.json
+
+# 个人简历（真简历走 Secret: SHIXISENG_RESUME）
+resume.md
+resume.md.hidden
+data/resume_pdf.txt
+
+# 日志/截图/调试产物
+*.log
+data/shots/
+data/apply-fail/
+data/apply-trace/
+data/company_page_sample.html
+data/login-screen.png
+data/_answers.txt
+
+# 报表产物（体积大，按需本地生成）
+data/岗位池-*.csv
+data/岗位池-*.xlsx
+data/投递分布统计-*.xlsx
+项目概览.html
+
+# Python
+__pycache__/
+*.pyc
+.venv/
