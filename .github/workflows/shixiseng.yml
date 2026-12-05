@@ -2,7 +2,7 @@ name: 实习僧自动投递
 
 on:
   schedule:
-    # 北京时间 09:00 / 11:30 / 15:30 / 18:00（UTC = 北京 - 8h）
+    # 北京时间 09:00 / 11:30 / 15:30 / 18:00（UTC = 北京时间 - 8h）
     - cron: "0 1 * * *"
     - cron: "30 3 * * *"
     - cron: "30 7 * * *"
@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "运行模式：full=采集+投递 / collect=只采集 / dryrun=只预检不投"
+        description: "运行模式：full=采集+投递 / collect=只采集 / dryrun=只预检"
         required: false
         default: "full"
         type: choice
@@ -30,6 +30,9 @@ concurrency:
 
 permissions:
   contents: write
+
+env:
+  PYTHONUNBUFFERED: "1"
 
 jobs:
   run:
@@ -51,7 +54,8 @@ jobs:
           pip install -r requirements.txt
           python -m playwright install --with-deps chromium
 
-      - name: 采集岗位（8 个关键词 × 28 家大厂）
+      # ---------- ① 采集（不需要登录） ----------
+      - name: 采集岗位（8 关键词 × 2 页 × 7 天内）
         env:
           SHIXISENG_RESUME: ${{ secrets.SHIXISENG_RESUME }}
         run: |
@@ -68,29 +72,60 @@ jobs:
           SHIXISENG_RESUME: ${{ secrets.SHIXISENG_RESUME }}
         run: python -m shixiseng --db data/jobs.db report || true
 
-      - name: 投递预检（dry-run）
-        if: inputs.mode == 'dryrun' || inputs.mode == 'full' || inputs.mode == ''
+      # ---------- ② 登录态体检（cookie 过期在第③步之前就发现） ----------
+      - name: 登录态体检
+        id: health
+        if: inputs.mode != 'collect'
+        env:
+          SHIXISENG_STATE: ${{ secrets.SHIXISENG_STATE }}
+          SHIXISENG_RESUME: ${{ secrets.SHIXISENG_RESUME }}
+        run: |
+          set +e
+          OUT=$(python -m shixiseng --db data/jobs.db apply --dry-run --limit 1 2>&1)
+          echo "$OUT" | tail -20
+          if echo "$OUT" | grep -q "请先登录"; then
+            echo "cookie_expired=true" >> "$GITHUB_OUTPUT"
+            echo "::warning::实习僧登录态已过期，跳过投递"
+          else
+            echo "cookie_expired=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # ---------- ③ 投递 ----------
+      - name: 投递预检（dry-run 5 个）
+        if: inputs.mode != 'collect' && steps.health.outputs.cookie_expired != 'true'
         env:
           SHIXISENG_STATE: ${{ secrets.SHIXISENG_STATE }}
           SHIXISENG_RESUME: ${{ secrets.SHIXISENG_RESUME }}
         run: |
           python -m shixiseng --db data/jobs.db apply \
-            --dry-run --publish-days 7 --limit 5
+            --dry-run --publish-days 7 --limit 5 | tail -30
 
       - name: 正式投递
-        if: inputs.mode == 'full' || inputs.mode == ''
+        id: apply
+        if: (inputs.mode == 'full' || inputs.mode == '') && steps.health.outputs.cookie_expired != 'true'
         env:
           SHIXISENG_STATE: ${{ secrets.SHIXISENG_STATE }}
           SHIXISENG_RESUME: ${{ secrets.SHIXISENG_RESUME }}
         run: |
+          set +e
           LIMIT="${{ inputs.limit }}"
           if [ -z "$LIMIT" ]; then
-            python -m shixiseng --db data/jobs.db apply --confirm --yes --publish-days 7
+            python -m shixiseng --db data/jobs.db apply --confirm --yes --publish-days 7 2>&1 | tee /tmp/apply.log
           else
-            python -m shixiseng --db data/jobs.db apply --confirm --yes --publish-days 7 --limit "$LIMIT"
+            python -m shixiseng --db data/jobs.db apply --confirm --yes --publish-days 7 --limit "$LIMIT" 2>&1 | tee /tmp/apply.log
           fi
+          RC=${PIPESTATUS[0]}
+          if grep -q "验证码" /tmp/apply.log; then
+            echo "captcha=true" >> "$GITHUB_OUTPUT"
+          fi
+          if grep -q "请先登录" /tmp/apply.log; then
+            echo "cookie_expired_midrun=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "rc=$RC" >> "$GITHUB_OUTPUT"
+          exit 0
 
-      - name: 回写投递记录与岗位库
+      # ---------- ④ 回写投递记录 ----------
+      - name: 回写岗位库与投递记录
         if: always()
         run: |
           git config user.name  "github-actions[bot]"
@@ -99,17 +134,83 @@ jobs:
           git diff --cached --quiet || git commit -m "chore: 更新岗位库与投递记录 [skip ci]"
           git push || true
 
-      - name: 汇总
+      # ---------- ⑤ 三个通知点 ----------
+      - name: 生成今日汇总
         if: always()
+        id: summary
         run: |
-          echo "### 运行结果" >> "$GITHUB_STEP_SUMMARY"
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
-          python - <<'PY' >> "$GITHUB_STEP_SUMMARY" 2>&1 || true
-          import sqlite3
+          python - <<'PY' > /tmp/summary.md
+          import sqlite3, datetime
           c = sqlite3.connect("data/jobs.db")
-          jobs = c.execute("select count(*) from jobs").fetchone()[0]
+          total = c.execute("select count(*) from jobs").fetchone()[0]
           sent = c.execute("select count(*) from applications where status='sent'").fetchone()[0]
-          today = c.execute("select count(*) from applications where status='sent' and date(created_at)=date('now')").fetchone()[0] if True else 0
-          print(f"岗位库 {jobs} 条 / 累计成功投递 {sent} 份 / 今日 {today} 份")
+          today = c.execute(
+              "select count(*) from applications where status='sent' and date(created_at)=date('now','localtime')"
+          ).fetchone()[0]
+          rows = c.execute(
+              "select job_id from applications where status='sent' order by id desc limit 10"
+          ).fetchall()
+          names = []
+          for (jid,) in rows:
+              r = c.execute("select title, company, score from jobs where job_id=?", (jid,)).fetchone()
+              if r:
+                  names.append(f"- {r[1]}｜{r[0]}｜{r[2]:.1f} 分")
+          print(f"**岗位库** {total} 条")
+          print(f"**累计投递** {sent} 份 ｜ **今日** {today} 份")
+          print()
+          if today:
+              print("### 最近投递")
+              print("\n".join(names[:5]))
+          print()
+          print(f"_时间：{datetime.datetime.now():%Y-%m-%d %H:%M}_")
           PY
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          cat /tmp/summary.md
+
+      - name: 🔴 通知：登录态过期
+        if: always() && (steps.health.outputs.cookie_expired == 'true' || steps.apply.outputs.cookie_expired_midrun == 'true')
+        env:
+          PUSHPLUS_TOKEN: ${{ secrets.PUSHPLUS_TOKEN }}
+        run: |
+          cat > /tmp/msg-cookie.md <<'EOF'
+          **本次投递已跳过**，请更新登录态。
+
+          ### 怎么修（2 分钟）
+          1. 本地开带调试端口的浏览器（复制到 PowerShell 执行）：
+          ```
+          msedge.exe --user-data-dir="D:\ds开题报告\shixiseng-auto\data\browser-profile" --remote-debugging-port=9225
+          ```
+          2. 在弹出的窗口里扫码登录
+          3. 导出并更新 Secret：
+          ```
+          cd D:\ds开题报告\shixiseng-auto
+          python tools\export_state.py --cdp http://127.0.0.1:9225
+          ```
+          4. 把 `data/state_env.json` 全文粘到 Secret `SHIXISENG_STATE`
+          EOF
+          python tools/notify.py --title "🔴 实习僧 cookie 已过期" --content-file /tmp/msg-cookie.md
+
+      - name: ⚠️ 通知：验证码拦截
+        if: always() && steps.apply.outputs.captcha == 'true'
+        env:
+          PUSHPLUS_TOKEN: ${{ secrets.PUSHPLUS_TOKEN }}
+        run: |
+          cat > /tmp/msg-captcha.md <<'EOF'
+          云端 IP 可能被风控（触发验证码），本次投递已中断。
+
+          ### 建议
+          - 暂停 1-2 小时的 cron，避免连续触发
+          - 或改成本地投递（`run.bat apply --confirm`）
+          - 检查是否需要更换出口 IP
+          EOF
+          python tools/notify.py --title "⚠️ 实习僧触发验证码，投递中断" --content-file /tmp/msg-captcha.md
+
+      - name: ✅ 通知：投递结果
+        if: always() && steps.health.outputs.cookie_expired != 'true' && steps.apply.outputs.captcha != 'true'
+        env:
+          PUSHPLUS_TOKEN: ${{ secrets.PUSHPLUS_TOKEN }}
+        run: |
+          python tools/notify.py --title "✅ 实习僧投递完成" --content-file /tmp/summary.md
+
+      - name: 写入 Step Summary
+        if: always()
+        run: cat /tmp/summary.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
