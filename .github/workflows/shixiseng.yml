@@ -21,6 +21,14 @@ on:
         description: "每个关键词抓几页"
         required: false
         default: "2"
+      publish_days:
+        description: "只投最近 N 天发布的岗位（默认 7）"
+        required: false
+        default: "7"
+      include_watch:
+        description: "是否连「观望」（薪资面议）一起投：true / false"
+        required: false
+        default: "false"
 
 concurrency:
   group: shixiseng
@@ -96,8 +104,10 @@ jobs:
           SHIXISENG_STATE: ${{ secrets.SHIXISENG_STATE }}
           SHIXISENG_RESUME: ${{ secrets.SHIXISENG_RESUME }}
         run: |
+          EXTRA=""
+          [ "${{ inputs.include_watch }}" = "true" ] && EXTRA="--include-watch"
           python -m shixiseng --db data/jobs.db apply \
-            --dry-run --publish-days 7 --limit 5 | tail -30
+            --dry-run --publish-days "${{ inputs.publish_days || '7' }}" $EXTRA --limit 5 | tail -30
 
       - name: 正式投递
         id: apply
@@ -108,10 +118,13 @@ jobs:
         run: |
           set +e
           LIMIT="${{ inputs.limit }}"
+          DAYS="${{ inputs.publish_days || '7' }}"
+          EXTRA=""
+          [ "${{ inputs.include_watch }}" = "true" ] && EXTRA="--include-watch"
           if [ -z "$LIMIT" ]; then
-            python -m shixiseng --db data/jobs.db apply --confirm --yes --publish-days 7 2>&1 | tee /tmp/apply.log
+            python -m shixiseng --db data/jobs.db apply --confirm --yes --publish-days "$DAYS" $EXTRA 2>&1 | tee /tmp/apply.log
           else
-            python -m shixiseng --db data/jobs.db apply --confirm --yes --publish-days 7 --limit "$LIMIT" 2>&1 | tee /tmp/apply.log
+            python -m shixiseng --db data/jobs.db apply --confirm --yes --publish-days "$DAYS" $EXTRA --limit "$LIMIT" 2>&1 | tee /tmp/apply.log
           fi
           RC=${PIPESTATUS[0]}
           if grep -q "验证码" /tmp/apply.log; then
