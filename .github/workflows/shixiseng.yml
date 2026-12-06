@@ -231,6 +231,46 @@ jobs:
           EOF
           python tools/notify.py --title "⚠️ 实习僧触发验证码，投递中断" --content-file /tmp/msg-captcha.md
 
+      - name: 生成通知标题
+        if: |
+          always()
+          && steps.apply.outputs.sent != ''
+          && steps.apply.outputs.sent != '0'
+        id: nt
+        run: |
+          python - <<'PY' > /tmp/notify_title.txt
+          import sqlite3
+          from datetime import datetime, timedelta, timezone
+          try:
+              from zoneinfo import ZoneInfo
+              BJ = datetime.now(ZoneInfo("Asia/Shanghai"))
+          except Exception:
+              BJ = datetime.now(timezone.utc) + timedelta(hours=8)
+
+          SHORT = {
+              "字节跳动": "字节", "哔哩哔哩": "B站", "得物App": "得物", "得物": "得物",
+              "NIO蔚来": "蔚来", "蔚来": "蔚来", "小红书": "小红书", "蚂蚁集团": "蚂蚁",
+              "阿里巴巴": "阿里", "网易有道": "网易",
+          }
+          c = sqlite3.connect("data/jobs.db")
+          rows = c.execute(
+              """
+              select j.company, count(*) as n
+              from applications a join jobs j on j.job_id = a.job_id
+              where a.status='sent' and substr(a.created_at,1,10)=?
+              group by j.company order by n desc
+              """,
+              (BJ.strftime("%Y-%m-%d"),),
+          ).fetchall()
+          total = sum(n for _, n in rows)
+          parts = []
+          for co, n in rows[:5]:
+              name = SHORT.get(co, co if len(co) <= 4 else co[:4])
+              parts.append(f"{name}{n}")
+          print(f"成功{total}份｜" + "·".join(parts))
+          PY
+          cat /tmp/notify_title.txt
+
       - name: ✅ 通知：投递结果（仅在有成功投递时发送）
         if: |
           always()
@@ -245,7 +285,9 @@ jobs:
           WXPUSHER_UID: ${{ secrets.WXPUSHER_UID }}
           SERVERCHAN_KEY: ${{ secrets.SERVERCHAN_KEY }}
         run: |
-          python tools/notify.py --title "✅ 实习僧投递完成" --content-file /tmp/summary.md
+          TITLE=$(cat /tmp/notify_title.txt 2>/dev/null | tr -d '\n')
+          [ -z "$TITLE" ] && TITLE="实习僧投递完成"
+          python tools/notify.py --title "$TITLE" --content-file /tmp/summary.md
 
       - name: 写入 Step Summary
         if: always()
