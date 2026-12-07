@@ -121,7 +121,7 @@ class Store:
                     tags=excluded.tags, url=excluded.url, published=excluded.published,
                     description=excluded.description, score=excluded.score,
                     verdict=excluded.verdict, reasons=excluded.reasons,
-                    blockers=excluded.blockers, gathered_at=excluded.gathered_at
+                    blockers=excluded.blockers, gathered_at=COALESCE(jobs.gathered_at, excluded.gathered_at)  -- 保留首次采集时间
                 """,
                 {
                     **data,
