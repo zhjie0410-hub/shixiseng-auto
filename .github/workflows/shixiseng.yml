@@ -78,7 +78,7 @@ jobs:
           while IFS= read -r c; do
             [ -z "$c" ] && continue
             echo "── 公司：$c ──"
-            python -m shixiseng --db data/jobs.db collect --keyword "$c" --pages 1 --publish-time 7 --max-details 6 --no-export 2>&1 | grep -E "本轮新增|本轮没有" || true
+            python -m shixiseng --db data/jobs.db collect --keyword "$c" --pages 1 --publish-time 7 --max-details 3 --no-export 2>&1 | grep -E "本轮新增|本轮没有" || true
           done <<< "$COMPANIES"
 
       - name: 重新打分
