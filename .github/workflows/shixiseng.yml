@@ -39,7 +39,8 @@ permissions:
 
 env:
   PYTHONUNBUFFERED: "1"
-  TZ: Asia/Shanghai   # 关键：让 datetime.now() / sqlite localtime 走北京时间
+  TZ: Asia/Shanghai
+  BROWSER_CHANNEL: chromium   # 关键：让 datetime.now() / sqlite localtime 走北京时间
 
 jobs:
   run:

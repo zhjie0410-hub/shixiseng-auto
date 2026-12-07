@@ -130,7 +130,13 @@ def browser_session(cfg: Cfg) -> Iterator["object"]:
 
     profile = cfg.path_of("browser.profile_dir")
     profile.mkdir(parents=True, exist_ok=True)
+    # 浏览器通道：config 优先，但允许环境变量覆盖（云端用 chromium，本机用 msedge）
     configured = str(cfg.get("browser.channel", "") or "")
+    env_channel = (os.environ.get("BROWSER_CHANNEL") or "").strip()
+    if env_channel:
+        configured = env_channel
+    if configured.lower() in ("chromium", "bundled", "none", "default"):
+        configured = ""   # 空 = 用 playwright 自带 chromium
     # 没装 Playwright 自带 chromium 时，退而使用本机的 Edge / Chrome
     channels = [configured] if configured else ["", "msedge", "chrome"]
 
