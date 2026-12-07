@@ -20,7 +20,7 @@ on:
       pages:
         description: "每个关键词抓几页"
         required: false
-        default: "2"
+        default: "3"
       publish_days:
         description: "只投最近 N 天发布的岗位（默认 7）"
         required: false
@@ -63,12 +63,12 @@ jobs:
           python -m playwright install --with-deps chromium
 
       # ---------- ① 采集（不需要登录） ----------
-      - name: 采集岗位（8 关键词 × 2 页 × 7 天内）
+      - name: 采集岗位（8 关键词 × 3 页 × 7 天内）
         env:
           SHIXISENG_RESUME: ${{ secrets.SHIXISENG_RESUME }}
         run: |
           python -m shixiseng --db data/jobs.db collect \
-            --pages "${{ inputs.pages || '2' }}" --publish-time 7
+            --pages "${{ inputs.pages || '3' }}" --publish-time 7
 
       - name: 采集公司维度（公司主页 + 标题关键词过滤，不限详情数）
         env:
