@@ -32,6 +32,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "city": "",                # 期望城市，留空表示不限
     },
     "search": {
+            "company_keywords": [],
         # 关键词，多个关键词用列表；程序会逐个搜索
         "keywords": ["数据分析"],
         "city": "全国",

@@ -21,7 +21,22 @@
     ],
     "city": "全国",
     "pages": 2,
-    "only_big_companies": true
+    "only_big_companies": true,
+    "company_keywords": [
+      "字节跳动",
+      "滴滴",
+      "快手",
+      "小红书",
+      "得物App",
+      "百度",
+      "NIO蔚来",
+      "美团",
+      "哔哩哔哩",
+      "小米",
+      "网易",
+      "携程",
+      "京东"
+    ]
   },
   "match": {
     "target_titles": [
