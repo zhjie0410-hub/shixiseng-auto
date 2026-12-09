@@ -132,6 +132,10 @@ jobs:
           SHIXISENG_STATE: ${{ secrets.SHIXISENG_STATE }}
           SHIXISENG_RESUME: ${{ secrets.SHIXISENG_RESUME }}
         run: |
+          # 记录本次运行前的最大 id → 汇总只统计「本次」，避免跨天混排
+          BEFORE_ID=$(python -c "import sqlite3;print(sqlite3.connect('data/jobs.db').execute('select coalesce(max(id),0) from applications').fetchone()[0])")
+          echo "before_id=${BEFORE_ID:-0}" >> "$GITHUB_OUTPUT"
+          echo "本次运行前 applications 最大 id = ${BEFORE_ID:-0}"
           set +e
           LIMIT="${{ inputs.limit }}"
           DAYS="${{ inputs.publish_days || '7' }}"
@@ -176,6 +180,7 @@ jobs:
         id: summary
         env:
           APPLY_SENT: ${{ steps.apply.outputs.sent }}
+          APPLY_BEFORE_ID: ${{ steps.apply.outputs.before_id }}
         run: |
           python - <<'PY' > /tmp/summary.md
           import sqlite3, os
@@ -186,6 +191,7 @@ jobs:
           except Exception:
               BJ = datetime.now(timezone.utc) + timedelta(hours=8)
 
+          before_id = int(os.environ.get("APPLY_BEFORE_ID") or 0)
           c = sqlite3.connect("data/jobs.db")
           total = c.execute("select count(*) from jobs").fetchone()[0]
           sent = c.execute("select count(*) from applications where status='sent'").fetchone()[0]
@@ -193,9 +199,26 @@ jobs:
               "select count(*) from applications where status='sent' and substr(created_at,1,10)=?",
               (BJ.strftime("%Y-%m-%d"),),
           ).fetchone()[0]
-          rows = c.execute(
-              "select job_id from applications where status='sent' order by id desc limit 10"
-          ).fetchall()
+
+          # 本次 = id > 运行前最大 id；拿不到 before_id 时退化为「今天」
+          if before_id:
+              rows = c.execute(
+                  "select job_id from applications where status='sent' and id > ? order by id desc limit 10",
+                  (before_id,),
+              ).fetchall()
+              fail_rows = c.execute(
+                  "select job_id, coalesce(fail_reason,'') from applications "
+                  "where status='failed' and id > ? order by id desc limit 5",
+                  (before_id,),
+              ).fetchall()
+          else:
+              rows = c.execute(
+                  "select job_id from applications where status='sent' and substr(created_at,1,10)=? "
+                  "order by id desc limit 10",
+                  (BJ.strftime("%Y-%m-%d"),),
+              ).fetchall()
+              fail_rows = []
+
           names = []
           for (jid,) in rows:
               r = c.execute("select title, company, score from jobs where job_id=?", (jid,)).fetchone()
@@ -205,14 +228,20 @@ jobs:
           print(f"**岗位库** {total} 条")
           print(f"**累计投递** {sent} 份 ｜ **今日** {today} 份 ｜ **本次** {os.environ.get('APPLY_SENT', '-')} 份")
           print()
-          if today:
-              print("### 最近投递")
+          if names:
+              print("### 本次投递")
               print("\n".join(names[:5]))
-          print()
+              print()
+          if fail_rows:
+              print(f"### 本次未成功 {len(fail_rows)} 个")
+              for jid, reason in fail_rows:
+                  r = c.execute("select title, company from jobs where job_id=?", (jid,)).fetchone()
+                  who = f"{r[1]}｜{r[0]}" if r else jid
+                  print(f"- {who}｜{(reason or '未知原因')[:40]}")
+              print()
           print(f"_时间（北京时间）：{BJ:%Y-%m-%d %H:%M}_")
           PY
           cat /tmp/summary.md
-
 
       - name: 🔴 通知：登录态过期
         if: always() && (steps.health.outputs.cookie_expired == 'true' || steps.apply.outputs.cookie_expired_midrun == 'true')
