@@ -2,9 +2,11 @@ name: 实习僧自动投递
 
 on:
   schedule:
-    # 每 3 小时一次（UTC 整点，北京 = UTC+8，即北京时间 00/03/06/09/12/15/18/21 点）
+    # 每个工作日（北京时间周一~周五）每 3 小时一次；周末不跑。
+    # GitHub cron 用 UTC，与北京时差 8 小时，所以拆成两条覆盖北京工作日全时段：
+    - cron: "0 0,3,6,9,12,15 * * 1-5"   # UTC 周一~周五 00-15 点 = 北京 周一~周五 08-23 点
+    - cron: "0 18,21 * * 0-4"            # UTC 周日~周四 18/21 点 = 北京 周一~周五 02/05 点
     # 说明：GitHub 免费版 cron 会有 1-2 小时延迟，甚至偶尔跳过，属于平台行为
-    - cron: "0 */3 * * *"
   workflow_dispatch:
     inputs:
       mode:
@@ -48,15 +50,30 @@ jobs:
     timeout-minutes: 90
 
     steps:
+      - name: 判断是否周末（北京时间；仅定时任务跳过，手动触发不受限）
+        id: gate
+        run: |
+          DOW=$(TZ=Asia/Shanghai date +%u)
+          echo "北京时间星期：$DOW（1=周一 … 7=周日）"
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$DOW" -ge 6 ]; then
+            echo "::notice::北京时间双休日（星期 $DOW），本次定时任务跳过"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: 检出代码
+        if: steps.gate.outputs.run == 'true'
         uses: actions/checkout@v4
 
       - name: 安装 Python
+        if: steps.gate.outputs.run == 'true'
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
       - name: 安装依赖
+        if: steps.gate.outputs.run == 'true'
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
@@ -64,6 +81,7 @@ jobs:
 
       # ---------- ① 采集（不需要登录） ----------
       - name: 采集岗位（8 关键词 × 3 页 × 7 天内）
+        if: steps.gate.outputs.run == 'true'
         env:
           SHIXISENG_RESUME: ${{ secrets.SHIXISENG_RESUME }}
         run: |
@@ -71,6 +89,7 @@ jobs:
             --pages "${{ inputs.pages || '3' }}" --publish-time 7
 
       - name: 采集公司维度（公司主页 + 标题关键词过滤，不限详情数）
+        if: steps.gate.outputs.run == 'true'
         env:
           SHIXISENG_RESUME: ${{ secrets.SHIXISENG_RESUME }}
         run: |
@@ -86,11 +105,13 @@ jobs:
           done <<< "$COMPANIES"
 
       - name: 重新打分
+        if: steps.gate.outputs.run == 'true'
         env:
           SHIXISENG_RESUME: ${{ secrets.SHIXISENG_RESUME }}
         run: python -m shixiseng --db data/jobs.db rescore
 
       - name: 生成岗位池报表
+        if: steps.gate.outputs.run == 'true'
         env:
           SHIXISENG_RESUME: ${{ secrets.SHIXISENG_RESUME }}
         run: python -m shixiseng --db data/jobs.db report || true
@@ -98,7 +119,7 @@ jobs:
       # ---------- ② 登录态体检（cookie 过期在第③步之前就发现） ----------
       - name: 登录态体检
         id: health
-        if: inputs.mode != 'collect'
+        if: steps.gate.outputs.run == 'true' && inputs.mode != 'collect'
         env:
           SHIXISENG_STATE: ${{ secrets.SHIXISENG_STATE }}
           SHIXISENG_RESUME: ${{ secrets.SHIXISENG_RESUME }}
@@ -115,7 +136,7 @@ jobs:
 
       # ---------- ③ 投递 ----------
       - name: 投递预检（dry-run 5 个）
-        if: inputs.mode != 'collect' && steps.health.outputs.cookie_expired != 'true'
+        if: steps.gate.outputs.run == 'true' && inputs.mode != 'collect' && steps.health.outputs.cookie_expired != 'true'
         env:
           SHIXISENG_STATE: ${{ secrets.SHIXISENG_STATE }}
           SHIXISENG_RESUME: ${{ secrets.SHIXISENG_RESUME }}
@@ -127,7 +148,7 @@ jobs:
 
       - name: 正式投递
         id: apply
-        if: (inputs.mode == 'full' || inputs.mode == '') && steps.health.outputs.cookie_expired != 'true'
+        if: steps.gate.outputs.run == 'true' && (inputs.mode == 'full' || inputs.mode == '') && steps.health.outputs.cookie_expired != 'true'
         env:
           SHIXISENG_STATE: ${{ secrets.SHIXISENG_STATE }}
           SHIXISENG_RESUME: ${{ secrets.SHIXISENG_RESUME }}
@@ -162,7 +183,7 @@ jobs:
 
       # ---------- ④ 回写投递记录 ----------
       - name: 回写岗位库与投递记录
-        if: always()
+        if: always() && steps.gate.outputs.run == 'true'
         run: |
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -176,7 +197,7 @@ jobs:
           fi
 
       - name: 生成今日汇总
-        if: always()
+        if: always() && steps.gate.outputs.run == 'true'
         id: summary
         env:
           APPLY_SENT: ${{ steps.apply.outputs.sent }}
@@ -244,7 +265,7 @@ jobs:
           cat /tmp/summary.md
 
       - name: 🔴 通知：登录态过期
-        if: always() && (steps.health.outputs.cookie_expired == 'true' || steps.apply.outputs.cookie_expired_midrun == 'true')
+        if: always() && steps.gate.outputs.run == 'true' && (steps.health.outputs.cookie_expired == 'true' || steps.apply.outputs.cookie_expired_midrun == 'true')
         env:
           PUSHPLUS_TOKEN: ${{ secrets.PUSHPLUS_TOKEN }}
           WECOM_WEBHOOK: ${{ secrets.WECOM_WEBHOOK }}
@@ -271,7 +292,7 @@ jobs:
           python tools/notify.py --title "🔴 实习僧 cookie 已过期" --content-file /tmp/msg-cookie.md
 
       - name: ⚠️ 通知：验证码拦截
-        if: always() && steps.apply.outputs.captcha == 'true'
+        if: always() && steps.gate.outputs.run == 'true' && steps.apply.outputs.captcha == 'true'
         env:
           PUSHPLUS_TOKEN: ${{ secrets.PUSHPLUS_TOKEN }}
           WECOM_WEBHOOK: ${{ secrets.WECOM_WEBHOOK }}
@@ -292,6 +313,7 @@ jobs:
       - name: 生成通知标题
         if: |
           always()
+          && steps.gate.outputs.run == 'true'
           && steps.apply.outputs.sent != ''
           && steps.apply.outputs.sent != '0'
         id: nt
@@ -332,6 +354,7 @@ jobs:
       - name: ✅ 通知：投递结果（仅在有成功投递时发送）
         if: |
           always()
+          && steps.gate.outputs.run == 'true'
           && steps.apply.outputs.sent != ''
           && steps.apply.outputs.sent != '0'
           && steps.health.outputs.cookie_expired != 'true'
@@ -348,5 +371,5 @@ jobs:
           python tools/notify.py --title "$TITLE" --content-file /tmp/summary.md
 
       - name: 写入 Step Summary
-        if: always()
+        if: always() && steps.gate.outputs.run == 'true'
         run: cat /tmp/summary.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
