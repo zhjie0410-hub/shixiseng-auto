@@ -91,17 +91,19 @@ jobs:
       - name: 采集公司维度（公司主页 + 标题关键词过滤，不限详情数）
         if: steps.gate.outputs.run == 'true'
         env:
+          SHIXISENG_STATE: ${{ secrets.SHIXISENG_STATE }}
           SHIXISENG_RESUME: ${{ secrets.SHIXISENG_RESUME }}
         run: |
           COMPANIES=$(python -c "import json;print('\n'.join(json.load(open('config.json'))['search'].get('company_keywords',[])))")
           TITLE_ARGS=$(python -c "import json;print(' '.join('--title '+k for k in json.load(open('config.json'))['search']['keywords']))")
-          echo "公司数：$(echo \"$COMPANIES\" | grep -c .)"
+          COMPANY_COUNT=$(python -c "import json;print(len(json.load(open('config.json'))['search'].get('company_keywords',[])))")
+          echo "公司数：$COMPANY_COUNT"
           echo "标题过滤：$TITLE_ARGS"
           while IFS= read -r c; do
             [ -z "$c" ] && continue
             echo "── 公司：$c ──"
             python -m shixiseng --db data/jobs.db scan --company "$c" --publish-days 7 $TITLE_ARGS 2>&1 \
-              | grep -E "共 [0-9]+ 个实习岗位|本轮新增|达到" || true
+              | grep -E "浏览器：|公司 id|种子岗位|公司共 [0-9]+ 个实习岗位|标题命中|本轮新增|搜不到|拿不到|失败|启动浏览器|Traceback|Error" || true
           done <<< "$COMPANIES"
 
       - name: 重新打分
